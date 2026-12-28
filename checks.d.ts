@@ -26,6 +26,12 @@ export type LandmarkCheckOptions = {
    */
   width?: number;
   height?: number;
+  /**
+   * Whether these are landmarks named in play (`nameLandmarks`), which may each have a `name`, and not ones defined
+   *  by their owner's code (`defineLandmarks`), which may not. A landmark is one or the other: an id that `known`
+   *  has as the other kind is taken.
+   */
+  named?: boolean;
 };
 /**
  * What is wrong with `definitions`, in plain language, with no game needed: none for landmarks that can be used.

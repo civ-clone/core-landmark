@@ -21,6 +21,7 @@ exports.LANDMARK_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** What a landmark's kind must be: as its id, lower-case words and digits joined by single hyphens. */
 exports.LANDMARK_KIND = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const KEYS = ['id', 'kind', 'tiles'];
+const isName = (value) => typeof value === 'string' && value !== '' && value.trim() === value;
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 /** `value` as words for a problem: never throws, as `String` does for an object with no way to be a string. */
 const said = (value) => {
@@ -55,7 +56,7 @@ const checkDefinitions = (definitions, options) => {
     }
 };
 exports.checkDefinitions = checkDefinitions;
-const check = (definitions, { known = [], width, height }) => {
+const check = (definitions, { known = [], width, height, named = false }) => {
     if (!Array.isArray(definitions)) {
         return ['the landmarks are not a list'];
     }
@@ -86,10 +87,15 @@ const check = (definitions, { known = [], width, height }) => {
             ? `the landmark '${id}'`
             : `landmark ${index + 1}`, before = problems.length;
         Object.keys(definition)
-            .filter((key) => !KEYS.includes(key))
+            .filter((key) => !KEYS.includes(key) && !(named && key === 'name'))
             .forEach((key) => {
-            problems.push(`${what} has \`${key}\`, which no landmark has: a landmark has \`id\`, \`kind\` and \`tiles\``);
+            problems.push(key === 'name'
+                ? `${what} has \`name\`, which only a landmark named in play has (\`nameLandmarks\`): one defined by its owner's code has \`id\`, \`kind\` and \`tiles\`, and is named in translations, by its id`
+                : `${what} has \`${key}\`, which no landmark has: a landmark has \`id\`, \`kind\` and \`tiles\`${named ? ', and may have `name`' : ''}`);
         });
+        if (named && definition.name !== undefined && !isName(definition.name)) {
+            problems.push(`${what} has a \`name\` that is not text of at least one character with no space before or after it (${said(definition.name)})`);
+        }
         if (typeof id !== 'string' || !exports.LANDMARK_ID.test(id)) {
             problems.push(`${what} needs an \`id\` of lower-case words and digits joined by single hyphens, and has ${said(id)}`);
         }
@@ -131,11 +137,21 @@ const check = (definitions, { known = [], width, height }) => {
             }
             return;
         }
-        firsts.set(id, readable ? new Landmark_1.Landmark(definition) : null);
+        firsts.set(id, readable
+            ? new Landmark_1.Landmark(definition, named)
+            : null);
+        if (existing !== undefined && existing.saved !== named) {
+            problems.push(named
+                ? `${what} is already defined by its owner's code, so it can't be named in play as well: a landmark is one or the other, and two can't share an id`
+                : `${what} is already a landmark named in play, and is not one defined by code as well: a landmark is one or the other`);
+            return;
+        }
         if (existing !== undefined &&
             readable &&
             !existing.is(definition)) {
-            problems.push(`${what} is already defined, as something else (a ${existing.kind} of ${existing.tiles.length} tile${existing.tiles.length === 1 ? '' : 's'}): two landmarks can't share an id, so put your own name first (\`my-plugin-${id}\`)`);
+            problems.push(named
+                ? `${what} is already named in play, as something else (a ${existing.kind} of ${existing.tiles.length} tile${existing.tiles.length === 1 ? '' : 's'}${existing.name === null ? '' : `, named '${existing.name}'`}): to add tiles to it use \`extendLandmark\`, and to change its name \`renameLandmark\`, and for another landmark choose another id`
+                : `${what} is already defined, as something else (a ${existing.kind} of ${existing.tiles.length} tile${existing.tiles.length === 1 ? '' : 's'}): two landmarks can't share an id, so put your own name first (\`my-plugin-${id}\`)`);
         }
     }
 };

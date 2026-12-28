@@ -130,8 +130,39 @@ describe('checkDefinitions', (): void => {
 
   it('should refuse anything else a landmark is given, a name above all', (): void => {
     expect(one({ ...YELLOW_RIVER, name: 'The Yellow River' })).eql([
-      "the landmark 'three-kingdoms-yellow-river' has `name`, which no landmark has: a landmark has `id`, `kind` and `tiles`",
+      "the landmark 'three-kingdoms-yellow-river' has `name`, which only a landmark named in play has (`nameLandmarks`): one defined by its owner's code has `id`, `kind` and `tiles`, and is named in translations, by its id",
     ]);
+  });
+
+  it('should take a name for a landmark named in play, and still nothing else', (): void => {
+    const named = { ...YELLOW_RIVER, name: 'Yellow River' };
+
+    expect(one(named, { named: true })).eql([]);
+    expect(one(YELLOW_RIVER, { named: true })).eql([]);
+    expect(one({ ...named, name: ' ' }, { named: true })).length(1);
+    expect(one({ ...named, colour: 'yellow' }, { named: true })).eql([
+      "the landmark 'three-kingdoms-yellow-river' has `colour`, which no landmark has: a landmark has `id`, `kind` and `tiles`, and may have `name`",
+    ]);
+
+    // One kind or the other: what is known as one can't be given as the other, even as it is.
+    expect(
+      one(YELLOW_RIVER, { named: true, known: [new Landmark(YELLOW_RIVER)] })
+    ).length(1);
+    expect(
+      one(YELLOW_RIVER, { known: [new Landmark(YELLOW_RIVER, true)] })
+    ).length(1);
+    expect(one(named, { named: true, known: [new Landmark(named, true)] })).eql(
+      []
+    );
+    expect(
+      one(
+        { ...named, name: 'Huang He' },
+        {
+          named: true,
+          known: [new Landmark(named, true)],
+        }
+      )
+    ).length(1);
   });
 
   it('should take one given twice the same, and refuse one given twice differently', (): void => {

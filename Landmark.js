@@ -26,11 +26,14 @@ class Landmark {
      * @internal For `defineLandmarks`, which checks what it is given first: nothing is checked here. A game's landmarks
      *  are those it hands out (`landmarks`, `landmarkById`, `landmarksAt`), and one made any other way is in no game.
      */
-    constructor({ id, kind, tiles }) {
+    constructor({ id, kind, tiles, name }, saved = false) {
         _Landmark_keys.set(this, void 0);
         __classPrivateFieldSet(this, _Landmark_keys, new Set(), "f");
         this.id = id;
         this.kind = kind;
+        // Not listed among its own, so that a landmark still compares, key for key, with its `{ id, kind, tiles }`.
+        Object.defineProperty(this, 'name', { value: name !== null && name !== void 0 ? name : null });
+        Object.defineProperty(this, 'saved', { value: saved });
         this.tiles = Object.freeze(tiles.reduce((kept, { x, y }) => {
             const key = (0, exports.tileKey)(x, y);
             if (!__classPrivateFieldGet(this, _Landmark_keys, "f").has(key)) {
@@ -45,10 +48,14 @@ class Landmark {
     has(x, y) {
         return __classPrivateFieldGet(this, _Landmark_keys, "f").has((0, exports.tileKey)(x, y));
     }
-    /** Whether `definition` describes this very landmark: the same id and kind, and the same tiles in any order. */
+    /**
+     * Whether `definition` describes this very landmark: the same id, kind and name, and the same tiles in any order.
+     */
     is(definition) {
+        var _a;
         return (definition.id === this.id &&
             definition.kind === this.kind &&
+            ((_a = definition.name) !== null && _a !== void 0 ? _a : null) === this.name &&
             definition.tiles.every(({ x, y }) => this.has(x, y)) &&
             new Set(definition.tiles.map(({ x, y }) => (0, exports.tileKey)(x, y))).size === this.tiles.length);
     }
@@ -58,6 +65,7 @@ class Landmark {
             id: this.id,
             kind: this.kind,
             tiles: this.tiles.map(({ x, y }) => ({ x, y })),
+            ...(this.name === null ? {} : { name: this.name }),
         };
     }
 }

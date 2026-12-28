@@ -1,7 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.defineLandmarks = exports.getAdditionalData = exports.playerLandmarksOf = exports.landmarksAt = exports.landmarkById = exports.landmarks = exports.LANDMARK_RULE_IDS = void 0;
+exports.renameLandmark = exports.extendLandmark = exports.nameLandmarks = exports.defineLandmarks = exports.savedLandmarks = exports.LANDMARK_SHADOWED_EVENT = exports.registerLandmarks = exports.getAdditionalData = exports.playerLandmarksOf = exports.landmarksAt = exports.landmarkById = exports.landmarks = exports.LANDMARK_RULE_IDS = void 0;
 const Landmark_1 = require("./Landmark");
+const SavedLandmark_1 = require("./SavedLandmark");
+const Extension_1 = require("@civ-clone/core-game/Extension");
 const checks_1 = require("./checks");
 const AdditionalData_1 = require("@civ-clone/core-data-object/AdditionalData");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
@@ -27,15 +29,6 @@ const landmarkGameOf = (player) => {
         .reverse()
         .find((game) => game.players.includes(player))) !== null && _a !== void 0 ? _a : null;
 };
-// By game, and never shared: a second game in the same process starts with none.
-const bookOf = (game) => {
-    let book = books.get(game);
-    if (book === undefined) {
-        book = { landmarks: new Map(), at: new Map(), found: new WeakMap() };
-        books.set(game, book);
-    }
-    return book;
-};
 /** The id of the rule made as the first landmark is defined in a game, so that anything can switch it off or replace it. */
 exports.LANDMARK_RULE_IDS = Object.freeze({
     visibilityChanged: 'core-landmark:player/visibility-changed/landmarks',
@@ -48,13 +41,14 @@ const sizeOf = (game) => {
         ? null
         : { width: playerWorld.width(), height: playerWorld.height() };
 };
-/** The landmarks defined in `game`, in the order they were defined: all of each, whoever has seen it. */
-const landmarks = (game) => [
-    ...bookOf(game).landmarks.values(),
-];
+/**
+ * The landmarks of `game`: those defined by code in the order they were defined, then those named in play in the
+ *  order they were named. All of each, whoever has seen it.
+ */
+const landmarks = (game) => all(bookOf(game));
 exports.landmarks = landmarks;
-/** The landmark defined in `game` as `id`, or `null`. */
-const landmarkById = (game, id) => { var _a; return (_a = bookOf(game).landmarks.get(id)) !== null && _a !== void 0 ? _a : null; };
+/** The landmark `game` has as `id`, of either kind, or `null`. */
+const landmarkById = (game, id) => { var _a; return (_a = byId(bookOf(game), id)) !== null && _a !== void 0 ? _a : null; };
 exports.landmarkById = landmarkById;
 /**
  * The landmarks a tile is in, in the order they were defined: none, for most tiles. The tile itself, or where it is
@@ -85,7 +79,7 @@ const playerLandmarksOf = (player, options) => {
         return [];
     }
     const book = bookOf(playing);
-    if (book.landmarks.size === 0) {
+    if (book.at.size === 0) {
         return [];
     }
     // One walk through what they have seen, keeping where each tile that is in a landmark is. A tile is matched by
@@ -104,13 +98,20 @@ const playerLandmarksOf = (player, options) => {
     if (seen.size === 0) {
         return [];
     }
-    return [...book.landmarks.values()].flatMap((landmark) => {
+    return all(book).flatMap((landmark) => {
         const tiles = landmark.tiles
             .filter(({ x, y }) => seen.has((0, Landmark_1.tileKey)(x, y)))
             .map(({ x, y }) => ({ x, y }));
         return tiles.length === 0
             ? []
-            : [{ id: landmark.id, kind: landmark.kind, tiles }];
+            : [
+                {
+                    id: landmark.id,
+                    kind: landmark.kind,
+                    tiles,
+                    ...(landmark.name === null ? {} : { name: landmark.name }),
+                },
+            ];
     });
 };
 exports.playerLandmarksOf = playerLandmarksOf;
@@ -137,13 +138,15 @@ const getAdditionalData = (game) => {
 exports.getAdditionalData = getAdditionalData;
 // The ids of the landmarks `player` had found in `game` before `added` was put into a world of theirs: those with a
 //  tile in a world the game has for them, not counting `added` where only one of those worlds has it (the one it
-//  has just been put into). Worked out once and then kept up by the rule, until more landmarks are defined.
+//  has just been put into). Worked out once, the first time it is wanted, and kept up from then on.
 const foundBy = (book, playerWorlds, player, added) => {
-    const known = book.found.get(player);
-    if (known !== undefined) {
-        return known;
+    var _a;
+    const known = (_a = book.found.get(player)) !== null && _a !== void 0 ? _a : { ids: new Set(), seeded: false };
+    book.found.set(player, known);
+    if (known.seeded) {
+        return known.ids;
     }
-    const found = new Set(), addedKey = (0, Landmark_1.tileKey)(added.x(), added.y());
+    const addedKey = (0, Landmark_1.tileKey)(added.x(), added.y());
     let holding = 0;
     playerWorlds.forEach((playerWorld) => playerWorld.forEach((tile) => {
         var _a;
@@ -152,16 +155,29 @@ const foundBy = (book, playerWorlds, player, added) => {
             return;
         }
         ((_a = book.at.get(key)) !== null && _a !== void 0 ? _a : []).forEach((landmark) => {
-            found.add(landmark.id);
+            known.ids.add(landmark.id);
         });
     }));
-    book.found.set(player, found);
-    return found;
+    known.seeded = true;
+    return known.ids;
 };
+/**
+ * Makes `game` able to load a save that has landmarks named in play: it registers their record's class
+ *  (`game.classes`), which a save names. Once: a second call does nothing. `defineLandmarks` and `nameLandmarks` do
+ *  it themselves, so this is for a plugin that names landmarks in play and has none to name as it loads. Call it as
+ *  the plugin loads, before a save is read.
+ */
+const registerLandmarks = (game) => {
+    if (game.classes.get('SavedLandmark') !== SavedLandmark_1.SavedLandmark) {
+        game.classes.register(SavedLandmark_1.SavedLandmark);
+    }
+};
+exports.registerLandmarks = registerLandmarks;
 // What a game with landmarks needs besides them, once: the players' `landmarks` data, and the rule that notices a
 //  landmark being seen for the first time. Neither holds the game, as both registries are shared with any game made
 //  to load into from this one: each finds the game a player is in as it is asked.
 const register = (game) => {
+    (0, exports.registerLandmarks)(game);
     if (!definedGames().includes(game)) {
         defined = [...definedGames(), game].map((held) => new WeakRef(held));
     }
@@ -236,29 +252,245 @@ const copied = (definitions) => {
         return null;
     }
 };
-// Whether `definition` is a landmark `book` already has, exactly: never throws, whatever it is.
-const held = (book, definition) => {
+// Whether `definition` is a landmark `book` already has, exactly, and of the kind asked after: never throws,
+//  whatever it is.
+const held = (book, definition, named) => {
     try {
-        const { id, kind, tiles } = definition, existing = typeof id === 'string' ? book.landmarks.get(id) : undefined;
+        const { id, kind, tiles, name } = definition, existing = typeof id === 'string' ? byId(book, id) : undefined;
         return (existing !== undefined &&
+            existing.saved === named &&
             typeof kind === 'string' &&
+            (name === undefined || typeof name === 'string') &&
             Array.isArray(tiles) &&
             tiles.length > 0 &&
             tiles.every((tile) => typeof tile === 'object' &&
                 tile !== null &&
                 Number.isInteger(tile.x) &&
                 Number.isInteger(tile.y)) &&
-            Object.keys(definition).every((key) => ['id', 'kind', 'tiles'].includes(key)) &&
-            existing.is({ id, kind, tiles }));
+            Object.keys(definition).every((key) => ['id', 'kind', 'tiles', ...(named ? ['name'] : [])].includes(key)) &&
+            existing.is({ id, kind, tiles, ...(name === undefined ? {} : { name }) }));
     }
     catch (_a) {
         return false;
     }
 };
+// Only its width and height are taken from a size, and one that was given has to have both: a missing one is
+//  passed on as `null`, which is refused, where `undefined` would be taken for no size at all. Without one, the
+//  size of the world the game is played on, where a player has a world to read it from.
+const sizeFor = (game, size) => {
+    var _a, _b, _c;
+    return size === undefined || size === null
+        ? (_a = sizeOf(game)) !== null && _a !== void 0 ? _a : {}
+        : {
+            width: (_b = size.width) !== null && _b !== void 0 ? _b : null,
+            height: (_c = size.height) !== null && _c !== void 0 ? _c : null,
+        };
+};
+// By game, and never shared: a second game in the same process starts with none.
+const bookOf = (game) => {
+    let book = books.get(game);
+    if (book === undefined) {
+        book = {
+            defined: new Map(),
+            named: new Map(),
+            at: new Map(),
+            found: new WeakMap(),
+            finders: null,
+            warned: new Set(),
+        };
+        books.set(game, book);
+    }
+    return book;
+};
+// Each thing once a game.
+const warnOnce = (book, key, message) => {
+    if (book.warned.has(key)) {
+        return;
+    }
+    book.warned.add(key);
+    console.warn(`core-landmark: ${message}`);
+};
+const all = (book) => [
+    ...book.defined.values(),
+    ...book.named.values(),
+];
+const byId = (book, id) => { var _a; return (_a = book.defined.get(id)) !== null && _a !== void 0 ? _a : book.named.get(id); };
+// Puts `landmark` among those each of its tiles is in: after the others of its kind, those defined by code first.
+const index = (book, landmark) => landmark.tiles.forEach(({ x, y }) => {
+    var _a;
+    const key = (0, Landmark_1.tileKey)(x, y), there = (_a = book.at.get(key)) !== null && _a !== void 0 ? _a : [];
+    book.at.set(key, landmark.saved
+        ? [...there, landmark]
+        : [
+            ...there.filter(({ saved }) => !saved),
+            landmark,
+            ...there.filter(({ saved }) => saved),
+        ]);
+});
+const unindex = (book, landmark) => landmark.tiles.forEach(({ x, y }) => {
+    var _a;
+    const key = (0, Landmark_1.tileKey)(x, y), left = ((_a = book.at.get(key)) !== null && _a !== void 0 ? _a : []).filter((other) => other !== landmark);
+    if (left.length === 0) {
+        book.at.delete(key);
+    }
+    else {
+        book.at.set(key, left);
+    }
+});
 /**
- * Defines landmarks in `game`: on a new game and on a load alike, as nothing of a landmark is saved. They are
- *  checked first (`checkDefinitions`, against the landmarks the game already has), and a `LandmarkError` with every
- *  problem is thrown if any is found, with none of them defined.
+ * The event `game.engine` is given, with the landmark's id, as a landmark named in play stands down for one
+ *  defined by code under the same id: `landmark:saved-landmark-shadowed`.
+ */
+exports.LANDMARK_SHADOWED_EVENT = 'landmark:saved-landmark-shadowed';
+// A landmark named in play shares its id with one defined by code: the one defined by code is the game's, and this
+//  says so, once for each id.
+const shadowed = (game, book, id) => {
+    if (book.warned.has(`shadowed:${id}`)) {
+        return;
+    }
+    warnOnce(book, `shadowed:${id}`, `a landmark named in play, which the save holds, and one defined by its owner's code are both known as '${id}'. The one defined by code is used. The one named in play is left out of the game and of what any player is sent, and stays in the save unused: it is a landmark again in a game where nothing defines that id.`);
+    game.engine.emit(exports.LANDMARK_SHADOWED_EVENT, id);
+};
+// The world `playerWorld` is of, once it has a tile to say: kept, as it doesn't change.
+const worlds = new WeakMap();
+const worldOf = (playerWorld) => {
+    var _a;
+    let world = (_a = worlds.get(playerWorld)) !== null && _a !== void 0 ? _a : null;
+    if (world === null) {
+        const [first] = playerWorld.entries();
+        if (first === undefined) {
+            return null;
+        }
+        world = first.tile().map();
+        worlds.set(playerWorld, world);
+    }
+    return world;
+};
+// Whether the tile at (`x`, `y`) is in one of `playerWorlds`: looked up by where it is, and never by walking them.
+const seenIn = (playerWorlds, x, y) => playerWorlds.some((playerWorld) => {
+    const world = worldOf(playerWorld);
+    return (world !== null &&
+        // Inside the world first: one that wraps gives a tile for any place at all.
+        x >= 0 &&
+        y >= 0 &&
+        x < world.width() &&
+        y < world.height() &&
+        playerWorld.includes(world.get(x, y)));
+});
+// Notes that the landmark `id` has come to `tiles`, in `game`: every player who has already seen one of them has
+//  found it, there and then, and is told nothing. So a landmark is only ever a discovery for a player who sees it
+//  after it is there, whichever of this package's rule and the one that put it there runs first for a tile.
+//  Returns those it was news to: who hadn't found it already, by the tiles it had before (`had`).
+const arrivedAt = (game, book, id, tiles, had = []) => {
+    const seen = (playerWorlds) => ({ x, y }) => seenIn(playerWorlds, x, y);
+    return game.players.entries().filter((player) => {
+        const known = book.found.get(player);
+        if (known === null || known === void 0 ? void 0 : known.ids.has(id)) {
+            return false;
+        }
+        const playerWorlds = game.playerWorlds.getBy('player', player);
+        if (!tiles.some(seen(playerWorlds))) {
+            return false;
+        }
+        const found = known !== null && known !== void 0 ? known : { ids: new Set(), seeded: false };
+        book.found.set(player, found);
+        found.ids.add(id);
+        // Where what they have found has yet to be worked out, they may have found it by a tile it already had.
+        return found.seeded || !had.some(seen(playerWorlds));
+    });
+};
+// Brings what `game` has of the landmark `savedLandmark` records up to date with it: as it is taken, from a save or
+//  from `nameLandmarks`, and as it grows or is renamed. `added` are the tiles it has just come to: all of them,
+//  without.
+const followed = (game, savedLandmark, added) => {
+    var _a, _b;
+    const book = bookOf(game), id = savedLandmark.landmark(), before = book.named.get(id);
+    if (before !== undefined) {
+        unindex(book, before);
+    }
+    // What any game with landmarks has: one that has them from its save alone, too.
+    register(game);
+    if (book.defined.has(id)) {
+        book.named.delete(id);
+        shadowed(game, book, id);
+        // Who had found the one named in play has found the one defined by code: as it is when the code defines it
+        //  after the save is in.
+        arrivedAt(game, book, id, savedLandmark.tiles());
+        return;
+    }
+    const landmark = new Landmark_1.Landmark(savedLandmark.definition(), true);
+    // In the place it had, where it had one.
+    book.named.set(id, landmark);
+    index(book, landmark);
+    const players = arrivedAt(game, book, id, added !== null && added !== void 0 ? added : landmark.tiles, added === null ? [] : (_a = before === null || before === void 0 ? void 0 : before.tiles) !== null && _a !== void 0 ? _a : []);
+    (_b = book.finders) === null || _b === void 0 ? void 0 : _b.set(id, players);
+};
+/**
+ * The landmarks named in play in a game, which are saved with it: `game.extension(savedLandmarks)`, the extension
+ *  `core-landmark:saved-landmarks`. Each record is all of a landmark, so it is the engine's and never a client's.
+ *  Change it through `nameLandmarks`, `extendLandmark` and `renameLandmark`.
+ */
+exports.savedLandmarks = (0, Extension_1.defineExtension)('core-landmark:saved-landmarks', {
+    // It holds its game weakly, and is the game's own: neither keeps the other.
+    create: (game) => {
+        const held = new WeakRef(game);
+        return new SavedLandmark_1.SavedLandmarkRegistry({
+            // As a save is loaded, and as one is named: a record is a landmark, or the load that brought it fails.
+            admit: (savedLandmark, registry) => {
+                const definition = savedLandmark.definition(), problems = (0, checks_1.checkDefinitions)([definition], { named: true });
+                if (problems.length > 0) {
+                    throw new checks_1.LandmarkError(problems);
+                }
+                const existing = registry.getByLandmark(definition.id), mine = held.deref();
+                if (existing === null) {
+                    return true;
+                }
+                // The save loaded again, or what a plugin named as it loaded: the one that is there stays.
+                if (mine !== undefined &&
+                    !new Landmark_1.Landmark(existing.definition(), true).is(definition)) {
+                    warnOnce(bookOf(mine), `twice:${definition.id}`, `the landmark '${definition.id}' is named in play already, differently, so another record of it is left out: the one the game has stays as it is.`);
+                }
+                return false;
+            },
+            changed: (savedLandmark, added) => {
+                const mine = held.deref();
+                if (mine !== undefined) {
+                    followed(mine, savedLandmark, added);
+                }
+            },
+            removed: (savedLandmark) => {
+                const mine = held.deref(), book = mine === undefined ? undefined : bookOf(mine), landmark = book === null || book === void 0 ? void 0 : book.named.get(savedLandmark.landmark());
+                if (book !== undefined && landmark !== undefined) {
+                    unindex(book, landmark);
+                    book.named.delete(landmark.id);
+                }
+            },
+        });
+    },
+    disposition: 'state',
+});
+// What of `definitions` is to be added to `game`, as copies, each id once: those the game has as they are are
+//  passed over. Throws a `LandmarkError` with everything wrong with the rest, if anything is.
+const checked = (game, definitions, size, named) => {
+    const book = bookOf(game), copies = copied(definitions), fresh = copies === null
+        ? null
+        : copies.filter((definition) => !held(book, definition, named)), problems = (0, checks_1.checkDefinitions)(fresh, {
+        // One defined by code is held only to the others defined by code: one named in play under its id stands
+        //  down for it.
+        known: named ? all(book) : book.defined.values(),
+        named,
+        ...sizeFor(game, size),
+    }), ids = new Set();
+    if (problems.length > 0) {
+        throw new checks_1.LandmarkError(problems);
+    }
+    return fresh.filter(({ id }) => !ids.has(id) && ids.add(id) !== null);
+};
+/**
+ * Defines landmarks in `game`, as their owner's code does: on a new game and on a load alike, as nothing of a
+ *  landmark defined this way is saved (`nameLandmarks` is for one that has to be). They are checked first
+ *  (`checkDefinitions`, against the landmarks the game's code has already defined), and a `LandmarkError` with
+ *  every problem is thrown if any is found, with none of them defined.
  *
  * With `size`, every tile must be inside a world of that size, and a size that isn't a `width` and a `height` is
  *  itself refused. Without, the tiles are held to the size of the world the game is played on if a player in it has
@@ -268,57 +500,142 @@ const held = (book, definition) => {
  *
  * A landmark the game already has, exactly as it is (the same id, kind and tiles, in any order), is passed over
  *  without being checked again, so this can always run again with what it took before. A different one under an id
- *  already taken is refused.
+ *  another landmark defined by code has is refused.
+ *
+ * An id that a landmark named in play has is not refused: the one defined here is the game's from then on, and the
+ *  one named in play stands down, with a warning (see `LANDMARK_SHADOWED_EVENT`). It is the same whichever came
+ *  first, so a save always loads.
  *
  * The first call in a game that defines one also gives each player's data its `landmarks` key and registers the
  *  rule that processes `LandmarkDiscovered`.
  */
 const defineLandmarks = (game, definitions, size) => {
-    var _a, _b, _c;
-    const book = bookOf(game), copies = copied(definitions), 
-    // Those the game has as they are are passed over.
-    fresh = copies === null
-        ? null
-        : copies.filter((definition) => !held(book, definition)), 
-    // Only its width and height are taken from a size, and one that was given has to have both: a missing one is
-    //  passed on as `null`, which is refused, where `undefined` would be taken for no size at all.
-    given = size === undefined || size === null
-        ? null
-        : {
-            width: (_a = size.width) !== null && _a !== void 0 ? _a : null,
-            height: (_b = size.height) !== null && _b !== void 0 ? _b : null,
-        }, problems = (0, checks_1.checkDefinitions)(fresh, {
-        known: book.landmarks.values(),
-        ...((_c = given !== null && given !== void 0 ? given : sizeOf(game)) !== null && _c !== void 0 ? _c : {}),
+    const fresh = checked(game, definitions, size, false), book = bookOf(game);
+    // A game that has defined none is left as it was: no key, and no rule.
+    if (fresh.length === 0 && book.defined.size === 0 && book.named.size === 0) {
+        return;
+    }
+    register(game);
+    fresh.forEach((definition) => {
+        const landmark = new Landmark_1.Landmark(definition), standsDown = book.named.get(landmark.id);
+        if (standsDown !== undefined) {
+            unindex(book, standsDown);
+            book.named.delete(landmark.id);
+            shadowed(game, book, landmark.id);
+        }
+        book.defined.set(landmark.id, landmark);
+        index(book, landmark);
+        // One that a player has already seen part of is found already, and is not announced.
+        arrivedAt(game, book, landmark.id, landmark.tiles);
+    });
+};
+exports.defineLandmarks = defineLandmarks;
+/**
+ * Names landmarks in `game` in play: ones that are kept in the save, and come back when it is loaded without
+ *  anything defining them again. For what can't be defined again from code: a river of a map made by chance, named
+ *  from a list as it is found. Each is a `LandmarkDefinition` that may have a `name`, the one chosen for it.
+ *
+ * They are checked as `defineLandmarks` checks its own, against a `size` or the world's in the same way, and a
+ *  `LandmarkError` with every problem is thrown if any is found, with none of them named. A landmark the game has
+ *  already named, exactly as it is (the same id, kind, name and tiles), is passed over. An id the game has for any
+ *  other landmark, named or defined by code, is refused.
+ *
+ * Nobody is told of them by `LandmarkDiscovered` who has already seen one of their tiles, the tile whose sighting
+ *  set the naming off included, in whatever order the rules for it run. So it returns who those are, for whatever
+ *  names a landmark to tell them itself: for each landmark it named, in the order given, the players who had
+ *  already seen one of its tiles.
+ */
+const nameLandmarks = (game, definitions, size) => {
+    const fresh = checked(game, definitions, size, true);
+    if (fresh.length === 0) {
+        return [];
+    }
+    (0, exports.registerLandmarks)(game);
+    const book = bookOf(game), finders = new Map(), outer = book.finders;
+    book.finders = finders;
+    try {
+        game
+            .extension(exports.savedLandmarks)
+            .register(...fresh.map((definition) => new SavedLandmark_1.SavedLandmark(definition)));
+    }
+    finally {
+        book.finders = outer;
+    }
+    return fresh.map(({ id }) => {
+        var _a;
+        return ({
+            id,
+            players: (_a = finders.get(id)) !== null && _a !== void 0 ? _a : [],
+        });
+    });
+};
+exports.nameLandmarks = nameLandmarks;
+// The record of the landmark `id` named in play in `game`, to change it: throws for any other.
+const savedLandmarkOf = (game, id) => {
+    const book = bookOf(game), savedLandmark = book.named.has(id)
+        ? game.extension(exports.savedLandmarks).getByLandmark(id)
+        : null;
+    if (savedLandmark === null) {
+        throw new checks_1.LandmarkError([
+            book.defined.has(id)
+                ? `the landmark '${id}' is defined by its owner's code, and only a landmark named in play can be changed: its owner changes it by defining it differently`
+                : `no landmark of this game is known as ${typeof id === 'string' ? `'${id}'` : 'that'}`,
+        ]);
+    }
+    return savedLandmark;
+};
+/**
+ * Adds `tiles` to a landmark named in play, as more of it is found: those it already has are passed over. The tiles
+ *  are checked as `nameLandmarks` checks them, against a `size` or the world's in the same way, and a
+ *  `LandmarkError` is thrown, with nothing added, if any is wrong, or if `id` is not a landmark named in play.
+ *
+ * As with naming, nobody who has already seen one of its tiles, old or new, is told of it by `LandmarkDiscovered`.
+ *  It returns the players who found it by this: who had seen one of the tiles it came to, and none of those it had.
+ */
+const extendLandmark = (game, id, tiles, size) => {
+    var _a;
+    const savedLandmark = savedLandmarkOf(game, id), [copy] = copied([{ id, kind: savedLandmark.kind(), tiles }]), problems = (0, checks_1.checkDefinitions)([copy], {
+        named: true,
+        ...sizeFor(game, size),
     });
     if (problems.length > 0) {
         throw new checks_1.LandmarkError(problems);
     }
-    const made = new Map();
-    fresh.forEach((definition) => {
-        if (!made.has(definition.id)) {
-            made.set(definition.id, new Landmark_1.Landmark(definition));
-        }
-    });
-    // A game that has defined none is left as it was: no key, and no rule.
-    if (made.size === 0 && book.landmarks.size === 0) {
-        return;
+    const added = (0, SavedLandmark_1.growSavedLandmark)(savedLandmark, copy.tiles);
+    if (added.length === 0) {
+        return [];
     }
-    register(game);
-    made.forEach((landmark, id) => {
-        book.landmarks.set(id, landmark);
-        landmark.tiles.forEach(({ x, y }) => {
-            var _a;
-            const key = (0, Landmark_1.tileKey)(x, y);
-            book.at.set(key, [...((_a = book.at.get(key)) !== null && _a !== void 0 ? _a : []), landmark]);
-        });
-    });
-    // What each player has found is worked out again, with these: one of them that a player has already seen part of
-    //  is found already, and is not announced.
-    if (made.size > 0) {
-        book.found = new WeakMap();
+    const book = bookOf(game), finders = new Map(), outer = book.finders;
+    book.finders = finders;
+    try {
+        game.extension(exports.savedLandmarks).touch(savedLandmark, added);
     }
+    finally {
+        book.finders = outer;
+    }
+    return (_a = finders.get(id)) !== null && _a !== void 0 ? _a : [];
 };
-exports.defineLandmarks = defineLandmarks;
+exports.extendLandmark = extendLandmark;
+/**
+ * Gives a landmark named in play another name, or with `null` none: a translation key, or the text itself. Throws a
+ *  `LandmarkError`, with nothing changed, for a name that isn't text of at least one character with no space before
+ *  or after it, or if `id` is not a landmark named in play.
+ */
+const renameLandmark = (game, id, name) => {
+    const savedLandmark = savedLandmarkOf(game, id), problems = name === null
+        ? []
+        : typeof name !== 'string'
+            ? [
+                `the landmark '${id}' can't be given a \`name\` that is not text of at least one character with no space before or after it, or \`null\` for none`,
+            ]
+            : (0, checks_1.checkDefinitions)([{ id, kind: savedLandmark.kind(), tiles: [{ x: 0, y: 0 }], name }], { named: true });
+    if (problems.length > 0) {
+        throw new checks_1.LandmarkError(problems);
+    }
+    (0, SavedLandmark_1.nameSavedLandmark)(savedLandmark, name);
+    // No tiles gained, so nobody finds it by this.
+    game.extension(exports.savedLandmarks).touch(savedLandmark, []);
+};
+exports.renameLandmark = renameLandmark;
 exports.default = exports.defineLandmarks;
 //# sourceMappingURL=landmarks.js.map

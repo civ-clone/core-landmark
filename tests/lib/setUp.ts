@@ -176,4 +176,22 @@ export const MAP: LandmarkDefinition[] = [
   QINLING,
 ];
 
+/** What `console.warn` was given while `during` ran. */
+export const warnings = (during: () => void): string[] => {
+  const original = console.warn,
+    warned: string[] = [];
+
+  console.warn = (...args: unknown[]): void => {
+    warned.push(args.map(String).join(' '));
+  };
+
+  try {
+    during();
+  } finally {
+    console.warn = original;
+  }
+
+  return warned;
+};
+
 export default setUp;
