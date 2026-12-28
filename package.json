@@ -1,0 +1,62 @@
+{
+  "name": "@civ-clone/core-landmark",
+  "version": "0.1.0",
+  "description": "Landmarks for civ-clone: named parts of the map (a river, a mountain range, a plain, a sea), described as data (an id, a kind and the tiles it covers), kept for each game and sent to each player's client for the tiles that player has seen and no others. It holds no map's own landmarks, has no names in it and knows no rule set.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/civ-clone/core-landmark.git"
+  },
+  "bugs": {
+    "url": "https://github.com/civ-clone/core-landmark/issues"
+  },
+  "homepage": "https://github.com/civ-clone/core-landmark#readme",
+  "keywords": [
+    "typescript",
+    "civilization",
+    "landmark"
+  ],
+  "author": "dom111 <dom111@users.noreply.github.com>",
+  "license": "MIT",
+  "private": false,
+  "files": [
+    "*.ts",
+    "*.js",
+    "*.js.map",
+    "Rules/*.ts",
+    "Rules/*.js",
+    "Rules/*.js.map",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "npm run ts:compile && npm run prettier:format",
+    "prettier:check": "prettier --config .prettierrc --check '**/*.ts'",
+    "prettier:format": "prettier --config .prettierrc '**/*.ts' --write",
+    "test": "ts-mocha ./tests/*.test.ts",
+    "ts:compile": "tsc --build tsconfig.json"
+  },
+  "dependencies": {
+    "@civ-clone/core-data-object": "^0.1.20",
+    "@civ-clone/core-game": "^0.1.20",
+    "@civ-clone/core-player": "^0.1.10",
+    "@civ-clone/core-player-world": "^0.1.15",
+    "@civ-clone/core-rule": "^0.1.13",
+    "@civ-clone/core-world": "^0.1.28"
+  },
+  "devDependencies": {
+    "@civ-clone/core-civilization": "^0.1.10",
+    "@civ-clone/core-save-game": "^0.1.27",
+    "@civ-clone/core-terrain": "^0.1.4",
+    "@civ-clone/core-world-generator": "^0.1.13",
+    "@types/chai": "^4.0.0",
+    "@types/mocha": "^10.0.0",
+    "@types/node": "^16.0.0",
+    "chai": "^4.0.0",
+    "mocha": "^10.0.0",
+    "prettier": "^2.8.8",
+    "ts-mocha": "^10.0.0",
+    "typescript": "^4.0.0"
+  }
+}
