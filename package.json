@@ -1,7 +1,7 @@
 {
   "name": "@civ-clone/core-landmark",
-  "version": "0.1.0",
-  "description": "Landmarks for civ-clone: named parts of the map (a river, a mountain range, a plain, a sea), described as data (an id, a kind and the tiles it covers), kept for each game and sent to each player's client for the tiles that player has seen and no others. It holds no map's own landmarks, has no names in it and knows no rule set.",
+  "version": "0.1.1",
+  "description": "Landmarks for civ-clone: named parts of the map (a river, a mountain range, a plain, a sea), described as data (an id, a kind and the tiles it covers), kept for each game and sent to each player's client for the tiles that player has seen and no others. One defined by its owner's code is defined again on a load, and one named in play is kept in the save. It holds no map's own landmarks, has no names of its own and knows no rule set.",
   "main": "index.js",
   "types": "index.d.ts",
   "repository": {
@@ -42,6 +42,7 @@
     "@civ-clone/core-game": "^0.1.20",
     "@civ-clone/core-player": "^0.1.10",
     "@civ-clone/core-player-world": "^0.1.15",
+    "@civ-clone/core-registry": "^0.1.6",
     "@civ-clone/core-rule": "^0.1.13",
     "@civ-clone/core-world": "^0.1.28"
   },

@@ -1,4 +1,9 @@
-import { Landmark, LandmarkDefinition, tileKey } from './Landmark';
+import {
+  Landmark,
+  LandmarkDefinition,
+  NamedLandmarkDefinition,
+  tileKey,
+} from './Landmark';
 
 /** What is wrong with some landmarks, every problem found and not only the first: `problems` has one line for each. */
 export class LandmarkError extends Error {
@@ -26,6 +31,9 @@ export const LANDMARK_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const LANDMARK_KIND = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const KEYS = ['id', 'kind', 'tiles'];
+
+const isName = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '' && value.trim() === value;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -62,6 +70,12 @@ export type LandmarkCheckOptions = {
    */
   width?: number;
   height?: number;
+  /**
+   * Whether these are landmarks named in play (`nameLandmarks`), which may each have a `name`, and not ones defined
+   *  by their owner's code (`defineLandmarks`), which may not. A landmark is one or the other: an id that `known`
+   *  has as the other kind is taken.
+   */
+  named?: boolean;
 };
 
 // A name every object answers to (`constructor`, `toString`), which a lookup by id or kind would find something for.
@@ -87,7 +101,7 @@ export const checkDefinitions = (
 
 const check = (
   definitions: unknown,
-  { known = [], width, height }: LandmarkCheckOptions
+  { known = [], width, height, named = false }: LandmarkCheckOptions
 ): string[] => {
   if (!Array.isArray(definitions)) {
     return ['the landmarks are not a list'];
@@ -137,12 +151,27 @@ const check = (
       before = problems.length;
 
     Object.keys(definition)
-      .filter((key: string): boolean => !KEYS.includes(key))
+      .filter(
+        (key: string): boolean =>
+          !KEYS.includes(key) && !(named && key === 'name')
+      )
       .forEach((key: string): void => {
         problems.push(
-          `${what} has \`${key}\`, which no landmark has: a landmark has \`id\`, \`kind\` and \`tiles\``
+          key === 'name'
+            ? `${what} has \`name\`, which only a landmark named in play has (\`nameLandmarks\`): one defined by its owner's code has \`id\`, \`kind\` and \`tiles\`, and is named in translations, by its id`
+            : `${what} has \`${key}\`, which no landmark has: a landmark has \`id\`, \`kind\` and \`tiles\`${
+                named ? ', and may have `name`' : ''
+              }`
         );
       });
+
+    if (named && definition.name !== undefined && !isName(definition.name)) {
+      problems.push(
+        `${what} has a \`name\` that is not text of at least one character with no space before or after it (${said(
+          definition.name
+        )})`
+      );
+    }
 
     if (typeof id !== 'string' || !LANDMARK_ID.test(id)) {
       problems.push(
@@ -218,7 +247,7 @@ const check = (
       if (
         !readable ||
         first === null ||
-        !first.is(definition as LandmarkDefinition)
+        !first.is(definition as NamedLandmarkDefinition)
       ) {
         problems.push(
           `${what} is in the list more than once, and not the same each time`
@@ -230,20 +259,40 @@ const check = (
 
     firsts.set(
       id,
-      readable ? new Landmark(definition as LandmarkDefinition) : null
+      readable
+        ? new Landmark(definition as NamedLandmarkDefinition, named)
+        : null
     );
+
+    if (existing !== undefined && existing.saved !== named) {
+      problems.push(
+        named
+          ? `${what} is already defined by its owner's code, so it can't be named in play as well: a landmark is one or the other, and two can't share an id`
+          : `${what} is already a landmark named in play, and is not one defined by code as well: a landmark is one or the other`
+      );
+
+      return;
+    }
 
     if (
       existing !== undefined &&
       readable &&
-      !existing.is(definition as LandmarkDefinition)
+      !existing.is(definition as NamedLandmarkDefinition)
     ) {
       problems.push(
-        `${what} is already defined, as something else (a ${existing.kind} of ${
-          existing.tiles.length
-        } tile${
-          existing.tiles.length === 1 ? '' : 's'
-        }): two landmarks can't share an id, so put your own name first (\`my-plugin-${id}\`)`
+        named
+          ? `${what} is already named in play, as something else (a ${
+              existing.kind
+            } of ${existing.tiles.length} tile${
+              existing.tiles.length === 1 ? '' : 's'
+            }${
+              existing.name === null ? '' : `, named '${existing.name}'`
+            }): to add tiles to it use \`extendLandmark\`, and to change its name \`renameLandmark\`, and for another landmark choose another id`
+          : `${what} is already defined, as something else (a ${
+              existing.kind
+            } of ${existing.tiles.length} tile${
+              existing.tiles.length === 1 ? '' : 's'
+            }): two landmarks can't share an id, so put your own name first (\`my-plugin-${id}\`)`
       );
     }
   }

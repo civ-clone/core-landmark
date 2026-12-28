@@ -21,6 +21,17 @@ export type LandmarkDefinition = {
   kind: string;
   tiles: LandmarkTile[];
 };
+/**
+ * A landmark named in play, as whatever names it describes it: a `LandmarkDefinition`, and the name it was given if
+ *  it was given one. Kept in the save, where a landmark defined by its owner's code is not.
+ *
+ * `name` is the choice that was made, and is either a translation key or the text itself, as whatever chose it
+ *  likes: a host tries it as a key and shows it as it is when nothing answers to it. Text of at least one character,
+ *  with no space before or after it.
+ */
+export type NamedLandmarkDefinition = LandmarkDefinition & {
+  name?: string;
+};
 /** @internal What a tile is known by in this package's own lookups. */
 export declare const tileKey: (x: number, y: number) => string;
 /**
@@ -35,15 +46,27 @@ export declare class Landmark {
   /** Each tile once, in the order they were given. */
   readonly tiles: readonly Readonly<LandmarkTile>[];
   /**
+   * What it was named in play, or `null`: a translation key, or the text itself. Always `null` for one defined by
+   *  its owner's code, whose name is a translation keyed by its id.
+   */
+  readonly name: string | null;
+  /** Whether it was named in play, and so is kept in the save: `false` for one defined by its owner's code. */
+  readonly saved: boolean;
+  /**
    * @internal For `defineLandmarks`, which checks what it is given first: nothing is checked here. A game's landmarks
    *  are those it hands out (`landmarks`, `landmarkById`, `landmarksAt`), and one made any other way is in no game.
    */
-  constructor({ id, kind, tiles }: LandmarkDefinition);
+  constructor(
+    { id, kind, tiles, name }: NamedLandmarkDefinition,
+    saved?: boolean
+  );
   /** Whether the tile at (`x`, `y`) is one of its tiles. */
   has(x: number, y: number): boolean;
-  /** Whether `definition` describes this very landmark: the same id and kind, and the same tiles in any order. */
-  is(definition: LandmarkDefinition): boolean;
+  /**
+   * Whether `definition` describes this very landmark: the same id, kind and name, and the same tiles in any order.
+   */
+  is(definition: NamedLandmarkDefinition): boolean;
   /** As plain data, with tiles of its own. */
-  definition(): LandmarkDefinition;
+  definition(): NamedLandmarkDefinition;
 }
 export default Landmark;

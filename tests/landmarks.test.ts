@@ -47,6 +47,10 @@ describe('landmarks', (): void => {
     expect(landmarkById(game, 'three-kingdoms-yangtze')).null;
     // Nothing of it but what it says: the lookup it answers `has` from is out of reach.
     expect(Object.keys(river)).eql(['id', 'kind', 'tiles']);
+    // So it still compares with what it was defined as, key for key.
+    expect(river).eql(YELLOW_RIVER);
+    expect(river.name).null;
+    expect(river.saved).false;
   });
 
   it('should be found by a tile or by where it is, several to a tile where they overlap', async (): Promise<void> => {
